@@ -98,9 +98,14 @@ class ReachObservations:
         elif dAOpt == 1:
              if self.Verbose:
                 print('SWOT-style area calculations')
+             #################################################################### 
+             ##### AC REVISION EDITS: Keep the uncertainty estimates for dA #####
              self.dA=empty( (self.D.nR,self.D.nt)   )
+             self.dAUnc=empty( (self.D.nR,self.D.nt)   )
              for t in range(self.D.nt):
-                 self.dA[0,t],what,hhat,dAUnc=area(self.h[0,t],self.w[0,t],self.area_fit)
+                 self.dA[0,t],what,hhat,self.dAUnc[0,t]=area(self.h[0,t],self.w[0,t],self.area_fit)
+             ##### AC REVISION EDITS #####
+             #################################################################### 
                  #if ConstrainHWSwitch and not np.isnan(hhat):
                  #    self.h[0,t]=hhat
                  #    self.w[0,t]=what
