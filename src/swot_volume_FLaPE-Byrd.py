@@ -6,7 +6,7 @@
 # Estimate river volume globally from SWOT observations
 # Author:
 # Jeffrey Wade, 2024
-
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -23,20 +23,22 @@ from datetime import datetime, timedelta
 # ******************************************************************************
 # 1 - swot_in
 # 2 - V_out
-# 3 - fit_out
+# 3 - VUnc_out
+# 4 - fit_out
 
 
 # ******************************************************************************
 # Get command line arguments
 # ******************************************************************************
 IS_arg = len(sys.argv)
-if IS_arg != 4:
-    print('ERROR - 3 arguments must be used')
+if IS_arg != 5:
+    print('ERROR - 4 arguments must be used')
     raise SystemExit(22)
 
 swot_in = sys.argv[1]
 V_out = sys.argv[2]
-fit_out = sys.argv[3]
+VUnc_out = sys.argv[3]
+fit_out = sys.argv[4]
 
 
 # ******************************************************************************
@@ -213,6 +215,8 @@ mon_yrs = sorted(list(set([datetime.strftime(x, '%y-%m') for
 # Create dataframe from list of SWOT observation dates
 V_eiv = pd.DataFrame(np.full((len(rch_ids), len(date_obs)), np.nan),
                      columns=date_obs)
+VUnc_eiv = pd.DataFrame(np.full((len(rch_ids), len(date_obs)), np.nan),
+                         columns=date_obs)
 
 # Create dataframe to store fit parameters
 fits_eiv = pd.DataFrame(np.full((len(rch_ids), 18), np.nan),
@@ -316,13 +320,17 @@ for j in range(len(rch_ids)):
 
     # Retrieve dA time series (m2)
     dA = pd.Series(obs.dA[0, :])
+    dAUnc = pd.Series(obs.dAUnc[0, :])
 
     # Set index of dA
     dA.index = pd.to_datetime(swot_sel.time)
+    dAUnc.index = pd.to_datetime(swot_sel.time)
 
     # Calculate delta V (del_A * reach length) (km3)
     dV = dA * rch_ln * 1e-9
     dV = dV.reset_index(drop=True)
+    dVUnc = dAUnc * rch_ln * 1e-9
+    dVUnc = dVUnc.reset_index(drop=True)
 
     # Insert values into dataframe
     for k in range(len(date_i)):
@@ -335,11 +343,14 @@ for j in range(len(rch_ids)):
             # If value is nan, insert value directly
             if np.isnan(V_eiv.loc[j, date_i[k]]):
                 V_eiv.loc[j, date_i[k]] = dV[k]
+                VUnc_eiv.loc[j, date_i[k]] = dVUnc[k]
             # If value already at date, take average of two values
             # This occurs when a reach is observed twice on the same day
             else:
                 V_eiv.loc[j, date_i[k]] =\
                     np.mean([V_eiv.loc[j, date_i[k]], dV[k]])
+                VUnc_eiv.loc[j, date_i[k]] =\
+                        np.mean([VUnc_eiv.loc[j, date_i[k]], dVUnc[k]])
 
     # Store fit parameters
     fits_eiv.loc[j, 'fit_method'] = obs.fit_method
@@ -459,5 +470,7 @@ for j in range(len(rch_ids)):
 # Write to file
 V_eiv.index = rch_ids
 V_eiv.to_csv(V_out, index=True)
+VUnc_eiv.index = rch_ids
+VUnc_eiv.to_csv(VUnc_out, index=True)
 
 fits_eiv.to_csv(fit_out, index=False)
