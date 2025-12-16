@@ -8,6 +8,7 @@
 # global comparison
 # Author:
 # Jeffrey Wade, 2024
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -24,23 +25,25 @@ import matplotlib.pyplot as plt
 # Declaration of variables (given as command line arguments)
 # ******************************************************************************
 # 1 - swot_anom_in
-# 2 - meandrs_anom_in
-# 3 - comp_reg_out
-# 4 - comp_global_out
+# 2 - swot_anom_unc_in
+# 3 - meandrs_anom_in
+# 4 - comp_reg_out
+# 5 - comp_global_out
 
 
 # ******************************************************************************
 # Get command line arguments
 # ******************************************************************************
 IS_arg = len(sys.argv)
-if IS_arg != 5:
-    print('ERROR - 4 arguments must be used')
+if IS_arg != 6:
+    print('ERROR - 5 arguments must be used')
     raise SystemExit(22)
 
 swot_anom_in = sys.argv[1]
-meandrs_anom_in = sys.argv[2]
-comp_reg_out = sys.argv[3]
-comp_global_out = sys.argv[4]
+swot_anom_unc_in = sys.argv[2]
+meandrs_anom_in = sys.argv[3]
+comp_reg_out = sys.argv[4]
+comp_global_out = sys.argv[5]
 
 
 # ******************************************************************************
@@ -51,6 +54,13 @@ try:
         pass
 except IOError:
     print('ERROR - '+swot_anom_in+' invalid folder path')
+    raise SystemExit(22)
+
+try:
+    if os.path.isdir(swot_anom_unc_in):
+        pass
+except IOError:
+    print('ERROR - '+swot_anom_unc_in+' invalid folder path')
     raise SystemExit(22)
 
 try:
@@ -71,6 +81,8 @@ print('Reading files')
 # Read SWOT anomaly files
 swot_anom_files = sorted(list(glob.iglob(swot_anom_in + '*.csv')))
 swot_anom_all = [pd.read_csv(x) for x in swot_anom_files]
+swot_anom_unc_files = sorted(list(glob.iglob(swot_anom_unc_in + '*.csv')))
+swot_anom_unc_all = [pd.read_csv(x) for x in swot_anom_unc_files]
 
 # Read MeanDRS anomaly files
 meandrs_anom_files = sorted(list(glob.iglob(meandrs_anom_in + '*.csv')))
@@ -88,10 +100,12 @@ print('Aggregating volume anomalies regionally')
 swot_dates = swot_anom_all[0].dates
 
 # Initialize dataframe to store values
-comp_df = pd.DataFrame(np.zeros((len(swot_dates), 9)),
+comp_df = pd.DataFrame(np.zeros((len(swot_dates), 11)),
                        columns=['dates',
                                 'mon',
                                 'V_SWOT',
+                                'V_ulow_SWOT',
+                                'V_uhig_SWOT',
                                 'mV_low_anom_mean',
                                 'mV_low_anom_std',
                                 'mV_nrm_anom_mean',
@@ -112,6 +126,7 @@ for j in range(len(pfaf_list)):
     # Retrieve SWOT and MeanDRS volume anomalies
     meandrs_anom_j = meandrs_anom_all[j].copy()
     swot_anom_j = swot_anom_all[j].copy()
+    swot_anom_unc_j = swot_anom_unc_all[j].copy()
 
     # Initialize dataframe to store regional summary values
     reg_df = comp_df.copy()
@@ -141,7 +156,9 @@ for j in range(len(pfaf_list)):
 
     # Insert values into dataframe
     reg_df.V_SWOT = swot_anom_j.V_SWOT
-    reg_df.iloc[:, 3:] = meandrs_summary[:]
+    reg_df.V_ulow_SWOT = swot_anom_j.V_SWOT - swot_anom_unc_j.VUnc_SWOT
+    reg_df.V_uhig_SWOT = swot_anom_j.V_SWOT + swot_anom_unc_j.VUnc_SWOT
+    reg_df.iloc[:, 5:] = meandrs_summary[:]
 
     # Write to file
     reg_df.to_csv(comp_fp, index=False)
@@ -158,9 +175,13 @@ print('Aggregating volume anomalies globally')
 # Sum all SWOT volume anomalies
 swot_global_sum = sum([df.drop(columns=['dates'])
                        for df in swot_anom_all if not df.empty])
+swot_global_unc_sum = sum([df.drop(columns=['dates'])
+                       for df in swot_anom_unc_all if not df.empty])
 
 # Calculate SWOT global volume anomaly
 comp_df.V_SWOT = swot_global_sum - np.mean(swot_global_sum)
+comp_df.V_ulow_SWOT = comp_df.V_SWOT - swot_global_unc_sum.VUnc_SWOT
+comp_df.V_uhig_SWOT = comp_df.V_SWOT + swot_global_unc_sum.VUnc_SWOT
 
 # Sum all MeanDRS volume anomalies and identify months
 meandrs_global_sum = sum([df.drop(columns=['dates'])
@@ -180,7 +201,7 @@ global_summary.columns = ['_'.join(col).strip()
 global_summary = global_summary.reindex(comp_df.mon).reset_index(drop=True)
 
 # Insert values into dataframe
-comp_df.iloc[:, 3:] = global_summary[:]
+comp_df.iloc[:, 5:] = global_summary[:]
 
 # Write to file
 comp_df.to_csv(comp_global_out, index=False)
