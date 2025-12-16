@@ -9,6 +9,7 @@
 # calculated
 # Author:
 # Jeffrey Wade, 2024
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -26,29 +27,33 @@ import xarray as xr
 # Declaration of variables (given as command line arguments)
 # ******************************************************************************
 # 1 - V_anom_in
-# 2 - ms_in
-# 3 - mb_in
-# 4 - mV_in
-# 5 - sword_in
-# 6 - sword_anom_out
-# 7 - meandrs_anom_out
+# 2 - VUnc_anom_in
+# 3 - ms_in
+# 4 - mb_in
+# 5 - mV_in
+# 6 - sword_in
+# 7 - sword_anom_out
+# 8 - sword_anom_unc_out
+# 9 - meandrs_anom_out
 
 
 # ******************************************************************************
 # Get command line arguments
 # ******************************************************************************
 IS_arg = len(sys.argv)
-if IS_arg != 8:
-    print('ERROR - 7 arguments must be used')
+if IS_arg != 10:
+    print('ERROR - 9 arguments must be used')
     raise SystemExit(22)
 
 V_anom_in = sys.argv[1]
-ms_in = sys.argv[2]
-mb_in = sys.argv[3]
-mV_in = sys.argv[4]
-sword_in = sys.argv[5]
-swot_anom_out = sys.argv[6]
-meandrs_anom_out = sys.argv[7]
+VUnc_anom_in = sys.argv[2]
+ms_in = sys.argv[3]
+mb_in = sys.argv[4]
+mV_in = sys.argv[5]
+sword_in = sys.argv[6]
+swot_anom_out = sys.argv[7]
+swot_anom_unc_out = sys.argv[8]
+meandrs_anom_out = sys.argv[9]
 
 
 # ******************************************************************************
@@ -59,6 +64,13 @@ try:
         pass
 except IOError:
     print('ERROR - Unable to open ' + V_anom_in)
+    raise SystemExit(22)
+
+try:
+    with open(VUnc_anom_in) as file:
+        pass
+except IOError:
+    print('ERROR - Unable to open ' + VUnc_anom_in)
     raise SystemExit(22)
 
 try:
@@ -113,9 +125,11 @@ print('Reading files')
 # ------------------------------------------------------------------------------
 # Read V anomaly files
 V_anom = pd.read_csv(V_anom_in, index_col='reach_id')
+VUnc_anom = pd.read_csv(VUnc_anom_in, index_col='reach_id')
 
 # Convert columns to dates
 V_anom.columns = pd.to_datetime(V_anom.columns)
+VUnc_anom.columns = pd.to_datetime(VUnc_anom.columns)
 
 # ------------------------------------------------------------------------------
 # MERIT-SWORD
@@ -142,9 +156,11 @@ if len(ms_swot) != 0:
 # Else, write empty dataframes
 else:
     V_anom_tot = pd.DataFrame(columns=['empty'])
+    VUnc_anom_tot = pd.DataFrame(columns=['empty'])
     meandrs_anom_tot = pd.DataFrame(columns=['empty'])
 
     V_anom_tot.to_csv(swot_anom_out, index=False)
+    VUnc_anom_tot.to_csv(swot_anom_unc_out, index=False)
     meandrs_anom_tot.to_csv(meandrs_anom_out, index=False)
 
     # Exit with success code
@@ -348,16 +364,22 @@ for i in range(len(V_anom.columns)):
 # ------------------------------------------------------------------------------
 # Drop rows from V_anom without translations
 V_anom_drop = V_anom.drop(index=np.unique(rch_drop))
+VUnc_anom_drop = VUnc_anom.drop(index=np.unique(rch_drop))
 
 # Calculate SWOT volume total for each month
 V_anom_tot = np.sum(V_anom_drop, axis=0)
+VUnc_anom_tot = np.sum(VUnc_anom_drop, axis=0)
 
 # Count number of reaches in each monthly sum
 V_anom_ct = V_anom_drop.notna().sum()
+VUnc_anom_ct = VUnc_anom_drop.notna().sum()
 
 # Reformat SWOT columns
 V_anom_tot = V_anom_tot.rename('V_SWOT')
+VUnc_anom_tot = VUnc_anom_tot.rename('VUnc_SWOT')
 V_anom_tot = V_anom_tot.reset_index().\
+    rename(columns={'index': 'dates'})
+VUnc_anom_tot = VUnc_anom_tot.reset_index().\
     rename(columns={'index': 'dates'})
 
 # ------------------------------------------------------------------------------
@@ -381,6 +403,7 @@ meandrs_anom_tot = meandrs_anom_tot.rename_axis("dates")
 print('Writing files')
 # Write SWOT anomaly to file
 V_anom_tot.to_csv(swot_anom_out, index=False)
+VUnc_anom_tot.to_csv(swot_anom_unc_out, index=False)
 
 # Write MeanDRS anomaly to file
 meandrs_anom_tot.to_csv(meandrs_anom_out, index=True)
