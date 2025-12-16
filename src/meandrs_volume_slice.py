@@ -8,6 +8,7 @@
 # slices
 # Author:
 # Jeffrey Wade, 2024
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -25,27 +26,29 @@ import xarray as xr
 # Declaration of variables (given as command line arguments)
 # ******************************************************************************
 # 1 - V_anom_in
-# 2 - ms_in
-# 3 - mb_in
-# 4 - mV_in
-# 5 - sword_in
-# 6 - slice_out
+# 2 - VUnc_anom_in
+# 3 - ms_in
+# 4 - mb_in
+# 5 - mV_in
+# 6 - sword_in
+# 7 - slice_out
 
 
 # ******************************************************************************
 # Get command line arguments
 # ******************************************************************************
 IS_arg = len(sys.argv)
-if IS_arg != 7:
-    print('ERROR - 6 arguments must be used')
+if IS_arg != 8:
+    print('ERROR - 7 arguments must be used')
     raise SystemExit(22)
 
 V_anom_in = sys.argv[1]
-ms_in = sys.argv[2]
-mb_in = sys.argv[3]
-mV_in = sys.argv[4]
-sword_in = sys.argv[5]
-slice_out = sys.argv[6]
+VUnc_anom_in = sys.argv[2]
+ms_in = sys.argv[3]
+mb_in = sys.argv[4]
+mV_in = sys.argv[5]
+sword_in = sys.argv[6]
+slice_out = sys.argv[7]
 
 
 # ******************************************************************************
@@ -56,6 +59,13 @@ try:
         pass
 except IOError:
     print('ERROR - Unable to open ' + V_anom_in)
+    raise SystemExit(22)
+
+try:
+    with open(VUnc_anom_in) as file:
+        pass
+except IOError:
+    print('ERROR - Unable to open ' + VUnc_anom_in)
     raise SystemExit(22)
 
 try:
@@ -110,9 +120,11 @@ print('Reading files')
 # ------------------------------------------------------------------------------
 # Read V anomaly files
 V_anom = pd.read_csv(V_anom_in, index_col='reach_id')
+VUnc_anom = pd.read_csv(VUnc_anom_in, index_col='reach_id')
 
 # Convert columns to dates
 V_anom.columns = pd.to_datetime(V_anom.columns)
+VUnc_anom.columns = pd.to_datetime(VUnc_anom.columns)
 
 # ------------------------------------------------------------------------------
 # MERIT-SWORD
@@ -376,29 +388,43 @@ for k in range(len(slice_ind)):
 print('Calculating SWOT volume anomaly')
 # Drop rows from V_anom without translations
 V_anom_drop = V_anom.drop(index=np.unique(rch_drop))
+VUnc_anom_drop = VUnc_anom.drop(index=np.unique(rch_drop))
 
 # Calculate SWOT volume total for each month
 V_anom_tot = np.sum(V_anom_drop, axis=0)
+VUnc_anom_tot = np.sum(VUnc_anom_drop, axis=0)
 
 # Count number of reaches in each monthly sum
 V_anom_ct = V_anom_drop.notna().sum()
+VUnc_anom_ct = VUnc_anom_drop.notna().sum()
 
 # Reformat SWOT columns
 V_anom_tot = V_anom_tot.rename('V_SWOT')
+VUnc_anom_tot = VUnc_anom_tot.rename('VUnc_SWOT')
 V_anom_tot = V_anom_tot.reset_index().\
     rename(columns={'index': 'dates'})
+VUnc_anom_tot = VUnc_anom_tot.reset_index().\
+    rename(columns={'index': 'dates'})
+
+# Create low and high estimates from uncertainty
+df_V = V_anom_tot.set_index('dates')
+df_VUnc = VUnc_anom_tot.set_index('dates')
+V_ulow_anom_tot = (df_V['V_SWOT'] - df_VUnc['VUnc_SWOT']).reset_index().drop('dates', axis=1)
+V_ulow_anom_tot.columns = ['V_ulow_SWOT']
+V_uhig_anom_tot = (df_V['V_SWOT'] + df_VUnc['VUnc_SWOT']).reset_index().drop('dates', axis=1)
+V_uhig_anom_tot.columns = ['V_uhig_SWOT']
 
 # ------------------------------------------------------------------------------
 # Write volume anomaly slices to file
 # ------------------------------------------------------------------------------
 print('Writing files')
 # Combine SWOT and MeanDRS volume anomalies for output
-slice_df = pd.concat([V_anom_tot, mV_hig_sl.T,
-                      mV_nrm_sl.T, mV_low_sl.T], axis=1)
+slice_df = pd.concat([V_anom_tot, V_ulow_anom_tot, V_uhig_anom_tot,
+                      mV_hig_sl.T, mV_nrm_sl.T, mV_low_sl.T], axis=1)
 
 # Rename columns
 yr_strs = [x[0:4] for x in slice_date]
-slice_df.columns = ['mon', 'V_SWOT'] +\
+slice_df.columns = ['mon', 'V_SWOT', 'V_ulow_SWOT', 'V_uhig_SWOT'] +\
     ['mV_hig_' + x for x in yr_strs] +\
     ['mV_nrm_' + x for x in yr_strs] +\
     ['mV_low_' + x for x in yr_strs]
