@@ -7,6 +7,7 @@
 # Calculate the volume anomaly at each SWOT reach
 # Author:
 # Jeffrey Wade, 2024
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -21,23 +22,25 @@ from datetime import datetime, timedelta
 # Declaration of variables (given as command line arguments)
 # ******************************************************************************
 # 1 - V_in
-# 2 - swot_in
-# 3 - ms_in
+# 2 - VUnc_in
+# 3 - swot_in
 # 4 - V_anom_out
+# 5 - VUnc_anom_out
 
 
 # ******************************************************************************
 # Get command line arguments
 # ******************************************************************************
 IS_arg = len(sys.argv)
-if IS_arg != 4:
-    print('ERROR - 3 arguments must be used')
+if IS_arg != 6:
+    print('ERROR - 5 arguments must be used')
     raise SystemExit(22)
 
 V_in = sys.argv[1]
-swot_in = sys.argv[2]
-V_anom_out = sys.argv[3]
-
+VUnc_in = sys.argv[2]
+swot_in = sys.argv[3]
+V_anom_out = sys.argv[4]
+VUnc_anom_out = sys.argv[5]
 
 # ******************************************************************************
 # Check if inputs exist
@@ -47,6 +50,13 @@ try:
         pass
 except IOError:
     print('ERROR - Unable to open ' + V_in)
+    raise SystemExit(22)
+
+try:
+    with open(VUnc_in) as file:
+        pass
+except IOError:
+    print('ERROR - Unable to open ' + VUnc_in)
     raise SystemExit(22)
 
 try:
@@ -63,12 +73,15 @@ except IOError:
 print('Reading files')
 # Read V anomaly files
 V_eiv = pd.read_csv(V_in)
+VUnc_eiv = pd.read_csv(VUnc_in)
 
 # Set reach_id as index
 V_eiv = V_eiv.set_index("reach_id", drop=True)
+VUnc_eiv = VUnc_eiv.set_index("reach_id", drop=True)
 
 # Convert columns to dates
 V_eiv.columns = pd.to_datetime(V_eiv.columns, utc=True).date
+VUnc_eiv.columns = pd.to_datetime(VUnc_eiv.columns, utc=True).date
 
 # Read SWOT observation file
 swot_df = pd.read_csv(swot_in)
@@ -140,11 +153,17 @@ for j in range(len(rch_ids)):
 # Drop rch_remove reachs from rch_ids
 rch_ids = rch_ids[~np.isin(rch_ids, rch_remove)]
 
-# Retrieve unfiltered dates  for each SWOT observed reach
+# Retrieve unfiltered dates for each SWOT observed reach
 date_obs_unfil = []
 for i in range(len(rch_ids)):
     date_obs_unfil.append(swot_df_full.dates[swot_df_full.reach_id ==
                                              rch_ids[i]])
+
+# Retrieve filtered dates where there is definite ice cover for each SWOT observed reach
+date_obs_fil_ice = []
+for i in range(len(rch_ids)):
+    date_obs_fil_ice.append(swot_df_full.dates[(swot_df_full.reach_id ==
+                                                rch_ids[i]) & (swot_df_full.ice_clim_f == 2)])  
 
 # Retrieve unique date values from SWOT observations
 date_uniq = sorted(list(set(swot_df_full.dates)))
@@ -168,6 +187,9 @@ else:
 V_a_interp_df = pd.DataFrame(np.full((len(rch_ids), len(date_list)),
                                      np.nan),
                              index=rch_ids, columns=date_list)
+VUnc_a_interp_df = pd.DataFrame(np.full((len(rch_ids), len(date_list)),
+                                             np.nan),
+                                     index=rch_ids, columns=date_list)
 
 # Loop through SWOT reaches
 for i in range(len(rch_ids)):
@@ -177,29 +199,68 @@ for i in range(len(rch_ids)):
 
     # Retrieve volume values of filtered SWOT observations
     V_i = V_eiv.loc[rch_i].dropna()
+    VUnc_i = VUnc_eiv.loc[rch_i].dropna()
 
-    # Interpolate values at dates of unfiltered observations
+    # Linearly interpolate values at all dates of unfiltered observations
     V_i_reind = V_i.reindex(pd.to_datetime(V_i.
                                            index.union(date_obs_unfil[i])))
     V_i_interp = V_i_reind.interpolate(method='time')
     V_i_interp = V_i_interp.ffill().bfill()
+    VUnc_i_reind  = VUnc_i.reindex(pd.to_datetime(VUnc_i.
+                                                   index.union(date_obs_unfil[i])))
+    VUnc_i_interp = VUnc_i_reind.interpolate(method='time')
+    VUnc_i_interp = VUnc_i_interp.ffill().bfill()
+    
+    ### Specific interpolation for ice cover
+    # Make sure we don't have duplicates
+    V_i_interp    = V_i_interp.groupby(V_i_interp.index).mean()
+    VUnc_i_interp = VUnc_i_interp.groupby(VUnc_i_interp.index).mean()
 
-    # Calculate volume anomaly (V - V_mean)
-    V_a_interp = V_i_interp - np.mean(V_i_interp)
+    # Perform a forward fill at all dates of unfiltered observations in separate dataframes
+    V_i_interp_ice      = V_i_reind.ffill().bfill()
+    V_i_interp_ice      = V_i_interp_ice.groupby(V_i_interp_ice.index).mean()
+    VUnc_i_interp_ice   = VUnc_i_reind.ffill().bfill()
+    VUnc_i_interp_ice   = VUnc_i_interp_ice.groupby(VUnc_i_interp_ice.index).mean()
+            
+    # Concatenate the two, keeping the forward fill only for dates with ice, or whichever
+    # is lower.
+    # WARNING: the condition is "V_i_interp < V_i_interp_ice" for both V_i and VUnc_i
+    V_i_interp_final    = V_i_interp.copy()
+    V_i_interp_final.loc[date_obs_fil_ice[i]]    = V_i_interp.loc[date_obs_fil_ice[i]].where(
+                V_i_interp.loc[date_obs_fil_ice[i]] < V_i_interp_ice.loc[date_obs_fil_ice[i]],
+                V_i_interp_ice.loc[date_obs_fil_ice[i]]
+            )
+    VUnc_i_interp_final = VUnc_i_interp.copy()
+    VUnc_i_interp_final.loc[date_obs_fil_ice[i]] = VUnc_i_interp.loc[date_obs_fil_ice[i]].where(
+                V_i_interp.loc[date_obs_fil_ice[i]] < V_i_interp_ice.loc[date_obs_fil_ice[i]],
+                VUnc_i_interp_ice.loc[date_obs_fil_ice[i]]
+            )
+    ###
 
-    # Reindex V_a to date and calculate mean for duplicate dates
+    # Calculate volume anomaly (V - V_mean), but no demeaning of the uncertainty
+    V_a_interp = V_i_interp_final - np.mean(V_i_interp_final)
+    VUnc_a_interp = VUnc_i_interp_final
+
+    # Reindex V_a and VUnc_a to date and calculate mean for duplicate dates
     V_a_interp.index = V_a_interp.index.map(lambda x: x.date())
     V_a_interp = V_a_interp.groupby(V_a_interp.index).mean()
+    VUnc_a_interp.index = VUnc_a_interp.index.map(lambda x: x.date())
+    VUnc_a_interp       = VUnc_a_interp.groupby(VUnc_a_interp.index).mean()
 
     # Insert into dataframe
     V_a_interp_df.loc[rch_i, V_a_interp.index] = V_a_interp
+    VUnc_a_interp_df.loc[rch_i, VUnc_a_interp.index] = VUnc_a_interp
 
 # Calculate monthly volume anomalies
 V_a_interp_df.columns = pd.to_datetime(V_a_interp_df.columns)
 V_a_interp_mon_df = V_a_interp_df.T.resample('ME').mean().T
+VUnc_a_interp_df.columns = pd.to_datetime(VUnc_a_interp_df.columns)
+VUnc_a_interp_mon_df = VUnc_a_interp_df.T.resample('ME').mean().T
 
 # Convert columns to "YYYY-MM" format
 V_a_interp_mon_df.columns = V_a_interp_mon_df.columns.strftime('%Y-%m')
+VUnc_a_interp_mon_df.columns = VUnc_a_interp_mon_df.columns.strftime('%Y-%m')
 
 # Write to file
 V_a_interp_mon_df.to_csv(V_anom_out)
+VUnc_a_interp_mon_df.to_csv(VUnc_anom_out)
