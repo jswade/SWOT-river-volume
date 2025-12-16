@@ -7,6 +7,7 @@
 # for global comparison
 # Author:
 # Jeffrey Wade, 2024
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -74,8 +75,12 @@ print('Aggregating volume anomaly slices globally')
 # Calculate sum of SWOT and MeanDRS anomalies for each month
 slice_df = sum([df.drop(columns=['mon']) for df in slice_all if not df.empty])
 
-# Calculate 0-mean anomalies
-slice_df = slice_df.sub(slice_df.mean())
+# Calculate 0-mean anomalies, except for uncertainties
+cols_to_exclude = ['V_ulow_SWOT', 'V_uhig_SWOT']
+slice_df.loc[:, ~slice_df.columns.isin(cols_to_exclude)] = (
+    slice_df.loc[:, ~slice_df.columns.isin(cols_to_exclude)]
+    .sub(slice_df.loc[:, ~slice_df.columns.isin(cols_to_exclude)].mean())
+)
 
 # Insert month column
 slice_df.insert(0, 'mon', slice_all[0]['mon'])
