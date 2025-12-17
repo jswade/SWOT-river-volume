@@ -7,6 +7,7 @@
 # Plot comparisons between SWOT and MeanDRS volumes.
 # Author:
 # Jeffrey Wade, 2024
+# Adjusted: Arnaud Cerbelaud, 2025
 
 # ******************************************************************************
 # Import Python modules
@@ -269,6 +270,10 @@ plt.fill_between(comp_df.index,
                  comp_df.mV_hig_anom_mean + comp_df.mV_hig_anom_std,
                  color='#e2d9ee', alpha=.7, label='Hig Std', zorder=1)
 plt.plot(comp_df.V_SWOT, label='SWOT', color='black', zorder=7, linewidth=3)
+plt.fill_between(comp_df.index,
+                 comp_df.V_ulow_SWOT,
+                 comp_df.V_uhig_SWOT,
+                 color='black', alpha=.2, label='SWOT uncertainty', zorder=7)
 plt.ylabel('River Storage Anomaly, km³', fontname='Arial', fontsize=12)
 plt.legend(prop={'family': 'Arial', 'size': 12}, loc='upper left')
 plt.axhline(0, color='gray', linestyle='--', alpha=0.5)
@@ -324,6 +329,10 @@ for i in range(len(comp_reg_all)):
                      label='Hig Std', zorder=1)
     plt.plot(comp_reg_all[i].V_SWOT, label='SWOT',
              color='black', zorder=7, linewidth=3)
+    plt.fill_between(comp_reg_all[i].index,
+                     comp_reg_all[i].V_ulow_SWOT,
+                     comp_reg_all[i].V_uhig_SWOT,
+                     color='black', alpha=.2, label='SWOT uncertainty', zorder=7)    
     plt.ylabel('River Storage Anomaly, km³', fontname='Arial', fontsize=13)
     plt.title('SWOT vs MeanDRS RSA: Pfaf ' + pfaf_list[i])
     plt.legend(prop={'family': 'Arial', 'size': 12}, loc='upper left')
@@ -402,8 +411,8 @@ plt.rcParams["font.family"] = "Arial"
 plt.rcParams["svg.fonttype"] = "none"
 plt.rcParams['font.size'] = 11
 plt.figure(figsize=(110/25.4, 90/25.4))
-for j in range(60, 89):
-    if j == 60:
+for j in range(62, 91):
+    if j == 62:
         plt.plot(slice_df.index, slice_df.iloc[:, j],
                  color='#61742bff', alpha=0.2,
                  label='MeanDRS Annual Slice (Low)')
@@ -411,6 +420,10 @@ for j in range(60, 89):
         plt.plot(slice_df.index, slice_df.iloc[:, j],
                  color='#61742bff', alpha=0.2)
 plt.plot(slice_df.V_SWOT, label='SWOT', color='black', linewidth=2)
+plt.fill_between(slice_df.index,
+                 slice_df.V_ulow_SWOT,
+                 slice_df.V_uhig_SWOT,
+                 color='black', alpha=.2, label='SWOT uncertainty', zorder=1)
 plt.ylabel('River Storage Anomaly, km³', fontsize=13)
 plt.legend()
 plt.axhline(0, color='gray', linestyle='--', alpha=0.3)
@@ -427,14 +440,18 @@ plt.rcParams["font.family"] = "Arial"
 plt.rcParams["svg.fonttype"] = "none"
 plt.rcParams['font.size'] = 11
 plt.figure(figsize=(130/25.4, 90/25.4))
-for j in range(31, 60):
-    if j == 31:
+for j in range(33, 62):
+    if j == 33:
         plt.plot(slice_df.index, slice_df.iloc[:, j],
                  color='#2f6867', alpha=0.2, label='MeanDRS Annual Slice (Med)')
     else:
         plt.plot(slice_df.index, slice_df.iloc[:, j],
                  color='#2f6867', alpha=0.2)
 plt.plot(slice_df.V_SWOT, label='SWOT', color='black', linewidth=2)
+plt.fill_between(slice_df.index,
+                 slice_df.V_ulow_SWOT,
+                 slice_df.V_uhig_SWOT,
+                 color='black', alpha=.2, label='SWOT uncertainty', zorder=1)
 plt.ylabel('River Storage Anomaly, km³', fontsize=13)
 plt.legend(loc='lower right')
 plt.axhline(0, color='gray', linestyle='--', alpha=0.3)
@@ -451,8 +468,8 @@ plt.rcParams["font.family"] = "Arial"
 plt.rcParams["svg.fonttype"] = "none"
 plt.rcParams['font.size'] = 11
 plt.figure(figsize=(130/25.4, 90/25.4))
-for j in range(2, 31):
-    if j == 2:
+for j in range(4, 33):
+    if j == 4:
         plt.plot(slice_df.index, slice_df.iloc[:, j],
                  color='#7549b3', alpha=0.2,
                  label='MeanDRS Annual Slice (High)')
@@ -460,6 +477,10 @@ for j in range(2, 31):
         plt.plot(slice_df.index, slice_df.iloc[:, j],
                  color='#7549b3', alpha=0.2)
 plt.plot(slice_df.V_SWOT, label='SWOT', color='black', linewidth=2)
+plt.fill_between(slice_df.index,
+                 slice_df.V_ulow_SWOT,
+                 slice_df.V_uhig_SWOT,
+                 color='black', alpha=.2, label='SWOT uncertainty', zorder=1)
 plt.ylabel('River Storage Anomaly, km³', fontsize=13)
 plt.legend()
 plt.axhline(0, color='gray', linestyle='--', alpha=0.3)
@@ -478,10 +499,14 @@ for i in range(len(slice_reg_all)):
 
     # MeanDRS Low Volume Scenario
     plt.figure()
-    for j in range(60, 89):
+    for j in range(62, 91):
         plt.plot(slice_reg_all[i].index, slice_reg_all[i].iloc[:, j],
                  color='#61742bff', alpha=0.2)
     plt.plot(slice_reg_all[i].V_SWOT, label='SWOT', color='black', linewidth=2)
+    plt.fill_between(slice_reg_all[i].index,
+                     slice_reg_all[i].V_ulow_SWOT,
+                     slice_reg_all[i].V_uhig_SWOT,
+                     color='black', alpha=.2, label='SWOT uncertainty', zorder=1)
     plt.ylabel('River Storage Anomaly, km³', fontsize=13)
     plt.title('SWOT Vol vs Annual Slices of Low MeanDRS Pfaf ' + pfaf_list[i])
     plt.legend()
@@ -493,10 +518,14 @@ for i in range(len(slice_reg_all)):
 
     # MeanDRS Normal Volume Scenario
     plt.figure()
-    for j in range(31, 60):
+    for j in range(33, 62):
         plt.plot(slice_reg_all[i].index, slice_reg_all[i].iloc[:, j],
                  color='red', alpha=0.2)
     plt.plot(slice_reg_all[i].V_SWOT, label='SWOT', color='black', linewidth=2)
+    plt.fill_between(slice_reg_all[i].index,
+                     slice_reg_all[i].V_ulow_SWOT,
+                     slice_reg_all[i].V_uhig_SWOT,
+                     color='black', alpha=.2, label='SWOT uncertainty', zorder=1)
     plt.ylabel('River Storage Anomaly, km³', fontsize=13)
     plt.title('SWOT Vol vs Annual Slices of Med MeanDRS Pfaf ' + pfaf_list[i])
     plt.legend()
@@ -508,10 +537,14 @@ for i in range(len(slice_reg_all)):
 
     # MeanDRS High Volume Scenario
     plt.figure()
-    for j in range(2, 31):
+    for j in range(4, 33):
         plt.plot(slice_reg_all[i].index, slice_reg_all[i].iloc[:, j],
                  color='green', alpha=0.2)
     plt.plot(slice_reg_all[i].V_SWOT, label='SWOT', color='black', linewidth=2)
+    plt.fill_between(slice_reg_all[i].index,
+                     slice_reg_all[i].V_ulow_SWOT,
+                     slice_reg_all[i].V_uhig_SWOT,
+                     color='black', alpha=.2, label='SWOT uncertainty', zorder=1)
     plt.ylabel('River Storage Anomaly, km³', fontsize=13)
     plt.title('SWOT Vol vs Annual Slices of Hig MeanDRS Pfaf ' + pfaf_list[i])
     plt.legend()
